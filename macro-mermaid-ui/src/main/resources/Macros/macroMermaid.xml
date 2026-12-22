@@ -396,165 +396,177 @@ if (typeof Array.prototype.entries !== 'function') {
   });
 }
 
-require(['jquery', 'xwiki-page-ready', 'xwiki-events-bridge'], function($, pageReady) {
-  'use strict';
-  // Not the ES module build: some XWiki versions serve .mjs files as text/plain, which browsers refuse for modules.
-  // This build includes all the diagram types, and defines window.mermaid.
-  const mermaidURL = $jsontool.serialize($services.webjars.url('org.webjars.npm:mermaid', 'dist/mermaid.min.js'));
-  ## The translations are next to this page, which can be in another wiki than the current one.
-  #set ($translations = $services.model.createDocumentReference('MermaidTranslations',
-    $doc.documentReference.lastSpaceReference))
-  #set ($discard = $services.localization.use('document', $services.model.serialize($translations)))
-  const errorMessage = $jsontool.serialize($services.localization.render('mermaid.diagram.error', ['__MESSAGE__']));
-  const unsupportedTypeMessage = $jsontool.serialize($services.localization.render('mermaid.diagram.unsupportedType',
-    ['__TYPE__']));
-  let mermaidPromise;
+{
+  // The URL of this script, known only while it runs. The other URLs it holds can be relative to it: the export to HTML
+  // makes them so.
+  const scriptURL = document.currentScript?.src || document.baseURI;
 
-  const getMermaid = function() {
-    if (!mermaidPromise) {
-      // A script element rather than RequireJS, whose load timeout this large script could exceed on a slow network.
-      mermaidPromise = new Promise((resolve, reject) =&gt; {
-        const script = document.createElement('script');
-        script.src = mermaidURL;
-        script.onload = () =&gt; {
-          const mermaid = window.mermaid;
-          mermaid.initialize({
-            startOnLoad: false,
-            // Diagrams are written by any user who can edit a page: they can't change the security level (strict,
-            // which sanitizes their labels), add their own CSS rules (themeCSS) or change the label sanitizing.
-            securityLevel: 'strict',
-            secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges',
-              'themeCSS', 'dompurifyConfig'],
-            // Labels display text and formatting, not forms.
-            dompurifyConfig: {FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'option']},
-            // Errors are displayed by drawDiagram, as XWiki error messages.
-            suppressErrorRendering: true
-          });
-          resolve(mermaid);
-        };
-        script.onerror = () =&gt; reject(new Error('Failed to load ' + mermaidURL));
-        document.head.appendChild(script);
-      });
-    }
-    return mermaidPromise;
-  };
+  // Forwards the events fired with Prototype.js, such as xwiki:dom:updated, to the listeners added with jQuery. It
+  // isn't a dependency of the code drawing the diagrams: it can't be loaded in a page exported to HTML, which draws
+  // them too.
+  require(['xwiki-events-bridge']);
 
-  // Diagram types this version of the macro doesn't draw.
-  const unsupportedTypes = ['eventmodeling'];
+  require(['jquery', 'xwiki-page-ready'], function($, pageReady) {
+    'use strict';
+    // Not the ES module build: some XWiki versions serve .mjs files as text/plain, which browsers refuse for modules.
+    // This build includes all the diagram types, and defines window.mermaid.
+    const mermaidURL = new URL($jsontool.serialize($services.webjars.url('org.webjars.npm:mermaid',
+      'dist/mermaid.min.js')), scriptURL).href;
+    ## The translations are next to this page, which can be in another wiki than the current one.
+    #set ($translations = $services.model.createDocumentReference('MermaidTranslations',
+      $doc.documentReference.lastSpaceReference))
+    #set ($discard = $services.localization.use('document', $services.model.serialize($translations)))
+    const errorMessage = $jsontool.serialize($services.localization.render('mermaid.diagram.error', ['__MESSAGE__']));
+    const unsupportedTypeMessage = $jsontool.serialize($services.localization.render('mermaid.diagram.unsupportedType',
+      ['__TYPE__']));
+    let mermaidPromise;
 
-  const showError = function(diagram, message) {
-    // Mermaid's parse errors point at the error on the line below it, so the lines are kept, and wrapped when too
-    // long.
-    $('&lt;div class="box errormessage"&gt;&lt;/div&gt;').css('white-space', 'pre-wrap').text(message).appendTo(diagram);
-  };
+    const getMermaid = function() {
+      if (!mermaidPromise) {
+        // A script element rather than RequireJS, whose load timeout this large script could exceed on a slow network.
+        mermaidPromise = new Promise((resolve, reject) =&gt; {
+          const script = document.createElement('script');
+          script.src = mermaidURL;
+          script.onload = () =&gt; {
+            const mermaid = window.mermaid;
+            mermaid.initialize({
+              startOnLoad: false,
+              // Diagrams are written by any user who can edit a page: they can't change the security level (strict,
+              // which sanitizes their labels), add their own CSS rules (themeCSS) or change the label sanitizing.
+              securityLevel: 'strict',
+              secure: ['secure', 'securityLevel', 'startOnLoad', 'maxTextSize', 'suppressErrorRendering', 'maxEdges',
+                'themeCSS', 'dompurifyConfig'],
+              // Labels display text and formatting, not forms.
+              dompurifyConfig: {FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select', 'option']},
+              // Errors are displayed by drawDiagram, as XWiki error messages.
+              suppressErrorRendering: true
+            });
+            resolve(mermaid);
+          };
+          script.onerror = () =&gt; reject(new Error('Failed to load ' + mermaidURL));
+          document.head.appendChild(script);
+        });
+      }
+      return mermaidPromise;
+    };
 
-  const detectType = function(mermaid, text) {
-    try {
-      return mermaid.detectType(text);
-    } catch (error) {
-      // Not a known diagram type: drawing the diagram reports it.
-      return null;
-    }
-  };
+    // Diagram types this version of the macro doesn't draw.
+    const unsupportedTypes = ['eventmodeling'];
 
-  // Removes the indentation common to all the lines, as mermaid.run does.
-  const dedent = function(text) {
-    const lines = text.split('\n');
-    const indentation = Math.min(...lines.filter(line =&gt; line.trim()).map(line =&gt; line.match(/^\s*/)[0].length));
-    return lines.map(line =&gt; line.substring(Math.min(indentation, line.length))).join('\n');
-  };
+    const showError = function(diagram, message) {
+      // Mermaid's parse errors point at the error on the line below it, so the lines are kept, and wrapped when too
+      // long.
+      $('&lt;div class="box errormessage"&gt;&lt;/div&gt;').css('white-space', 'pre-wrap').text(message).appendTo(diagram);
+    };
 
-  // Mermaid measures the text of a diagram to lay it out, which it can't do while the diagram isn't displayed (in a
-  // collapsed section, in content not yet shown, etc.): such a diagram is drawn once it is displayed.
-  const isDisplayed = diagram =&gt; diagram.getClientRects().length &gt; 0;
-  const hiddenDiagrams = new ResizeObserver(entries =&gt; {
-    const displayed = entries.map(entry =&gt; entry.target).filter(isDisplayed);
-    displayed.forEach(diagram =&gt; hiddenDiagrams.unobserve(diagram));
-    // A diagram displayed before the page is ready (by a script opening a section, etc.) delays it too.
-    pageReady.delayPageReady(drawAll(displayed), 'Mermaid diagrams');
-  });
+    const detectType = function(mermaid, text) {
+      try {
+        return mermaid.detectType(text);
+      } catch (error) {
+        // Not a known diagram type: drawing the diagram reports it.
+        return null;
+      }
+    };
 
-  // A diagram wider than its container scrolls: it can then get the focus, so that it can be scrolled with the
-  // keyboard.
-  const updateFocusable = function(diagram) {
-    if (diagram.scrollWidth &gt; diagram.clientWidth || diagram.scrollHeight &gt; diagram.clientHeight) {
-      diagram.tabIndex = 0;
-    } else {
-      diagram.removeAttribute('tabindex');
-    }
-  };
-  const scrollableDiagrams = new ResizeObserver(entries =&gt; entries.forEach(entry =&gt; {
-    // The diagrams of content replaced without reloading the page (by the in-place editor, etc.) are let go.
-    if (entry.target.isConnected) {
-      updateFocusable(entry.target);
-    } else {
-      scrollableDiagrams.unobserve(entry.target);
-    }
-  }));
+    // Removes the indentation common to all the lines, as mermaid.run does.
+    const dedent = function(text) {
+      const lines = text.split('\n');
+      const indentation = Math.min(...lines.filter(line =&gt; line.trim()).map(line =&gt; line.match(/^\s*/)[0].length));
+      return lines.map(line =&gt; line.substring(Math.min(indentation, line.length))).join('\n');
+    };
 
-  let diagramCount = 0;
+    // Mermaid measures the text of a diagram to lay it out, which it can't do while the diagram isn't displayed (in a
+    // collapsed section, in content not yet shown, etc.): such a diagram is drawn once it is displayed.
+    const isDisplayed = diagram =&gt; diagram.getClientRects().length &gt; 0;
+    const hiddenDiagrams = new ResizeObserver(entries =&gt; {
+      const displayed = entries.map(entry =&gt; entry.target).filter(isDisplayed);
+      displayed.forEach(diagram =&gt; hiddenDiagrams.unobserve(diagram));
+      // A diagram displayed before the page is ready (by a script opening a section, etc.) delays it too.
+      pageReady.delayPageReady(drawAll(displayed), 'Mermaid diagrams');
+    });
 
-  const drawDiagram = async function(mermaid, diagram) {
-    // The diagram can be hidden while mermaid.js is loading, or while the diagrams before it are drawn.
-    if (!isDisplayed(diagram)) {
-      hiddenDiagrams.observe(diagram);
-      return;
-    }
-    // The diagram type is checked on the very text that is drawn.
-    const text = dedent(diagram.textContent).trim();
-    $(diagram).empty();
-    try {
-      // The type is known from the first line of the diagram, even when the rest is invalid.
-      const type = detectType(mermaid, text);
-      if (unsupportedTypes.includes(type)) {
-        showError(diagram, unsupportedTypeMessage.replace('__TYPE__', () =&gt; type));
+    // A diagram wider than its container scrolls: it can then get the focus, so that it can be scrolled with the
+    // keyboard.
+    const updateFocusable = function(diagram) {
+      if (diagram.scrollWidth &gt; diagram.clientWidth || diagram.scrollHeight &gt; diagram.clientHeight) {
+        diagram.tabIndex = 0;
+      } else {
+        diagram.removeAttribute('tabindex');
+      }
+    };
+    const scrollableDiagrams = new ResizeObserver(entries =&gt; entries.forEach(entry =&gt; {
+      // The diagrams of content replaced without reloading the page (by the in-place editor, etc.) are let go.
+      if (entry.target.isConnected) {
+        updateFocusable(entry.target);
+      } else {
+        scrollableDiagrams.unobserve(entry.target);
+      }
+    }));
+
+    let diagramCount = 0;
+
+    const drawDiagram = async function(mermaid, diagram) {
+      // The diagram can be hidden while mermaid.js is loading, or while the diagrams before it are drawn.
+      if (!isDisplayed(diagram)) {
+        hiddenDiagrams.observe(diagram);
         return;
       }
-      const id = 'xwiki-mermaid-diagram-' + diagramCount++;
-      // Throws an error describing why the diagram is invalid.
-      const {svg, bindFunctions} = await mermaid.render(id, text, diagram);
-      diagram.innerHTML = svg;
-      bindFunctions?.(diagram);
-      updateFocusable(diagram);
-      scrollableDiagrams.observe(diagram);
-    } catch (error) {
+      // The diagram type is checked on the very text that is drawn.
+      const text = dedent(diagram.textContent).trim();
       $(diagram).empty();
-      showError(diagram, errorMessage.replace('__MESSAGE__', () =&gt; error?.message || error));
-    }
-  };
+      try {
+        // The type is known from the first line of the diagram, even when the rest is invalid.
+        const type = detectType(mermaid, text);
+        if (unsupportedTypes.includes(type)) {
+          showError(diagram, unsupportedTypeMessage.replace('__TYPE__', () =&gt; type));
+          return;
+        }
+        const id = 'xwiki-mermaid-diagram-' + diagramCount++;
+        // Throws an error describing why the diagram is invalid.
+        const {svg, bindFunctions} = await mermaid.render(id, text, diagram);
+        diagram.innerHTML = svg;
+        bindFunctions?.(diagram);
+        updateFocusable(diagram);
+        scrollableDiagrams.observe(diagram);
+      } catch (error) {
+        $(diagram).empty();
+        showError(diagram, errorMessage.replace('__MESSAGE__', () =&gt; error?.message || error));
+      }
+    };
 
-  const drawAll = function(diagrams) {
-    if (!diagrams.length) {
-      return Promise.resolve();
-    }
-    // Diagrams being drawn or already drawn, whatever the outcome, are marked with the data-processed attribute (as
-    // mermaid.run does), so that they aren't drawn again.
-    $(diagrams).attr('data-processed', 'true');
-    // One diagram after the other, so that an invalid one doesn't prevent the others from being drawn.
-    return getMermaid().then(mermaid =&gt; diagrams.reduce(
-      (previous, diagram) =&gt; previous.then(() =&gt; drawDiagram(mermaid, diagram)), Promise.resolve()
-    )).catch(error =&gt; {
-      console.error('Failed to draw the Mermaid diagrams.', error);
+    const drawAll = function(diagrams) {
+      if (!diagrams.length) {
+        return Promise.resolve();
+      }
+      // Diagrams being drawn or already drawn, whatever the outcome, are marked with the data-processed attribute (as
+      // mermaid.run does), so that they aren't drawn again.
+      $(diagrams).attr('data-processed', 'true');
+      // One diagram after the other, so that an invalid one doesn't prevent the others from being drawn.
+      return getMermaid().then(mermaid =&gt; diagrams.reduce(
+        (previous, diagram) =&gt; previous.then(() =&gt; drawDiagram(mermaid, diagram)), Promise.resolve()
+      )).catch(error =&gt; {
+        console.error('Failed to draw the Mermaid diagrams.', error);
+      });
+    };
+
+    const drawDiagrams = function(containers) {
+      const diagrams = $(containers).find('.xwiki-mermaid-diagram').addBack('.xwiki-mermaid-diagram')
+        .not('[data-processed]').get();
+      // A diagram is observed while it is hidden, and drawn only once: by the observer or from here.
+      const displayed = diagrams.filter(isDisplayed);
+      displayed.forEach(diagram =&gt; hiddenDiagrams.unobserve(diagram));
+      diagrams.filter(diagram =&gt; !isDisplayed(diagram)).forEach(diagram =&gt; hiddenDiagrams.observe(diagram));
+      return drawAll(displayed);
+    };
+
+    $(document).on('xwiki:dom:updated', (event, data) =&gt; {
+      drawDiagrams(data.elements);
     });
-  };
-
-  const drawDiagrams = function(containers) {
-    const diagrams = $(containers).find('.xwiki-mermaid-diagram').addBack('.xwiki-mermaid-diagram')
-      .not('[data-processed]').get();
-    // A diagram is observed while it is hidden, and drawn only once: by the observer or from here.
-    const displayed = diagrams.filter(isDisplayed);
-    displayed.forEach(diagram =&gt; hiddenDiagrams.unobserve(diagram));
-    diagrams.filter(diagram =&gt; !isDisplayed(diagram)).forEach(diagram =&gt; hiddenDiagrams.observe(diagram));
-    return drawAll(displayed);
-  };
-
-  $(document).on('xwiki:dom:updated', (event, data) =&gt; {
-    drawDiagrams(data.elements);
+    // Things waiting for the page to be ready, such as the PDF export, wait for its diagrams to be drawn.
+    pageReady.delayPageReady(new Promise(resolve =&gt; $(() =&gt; resolve(drawDiagrams(document.body)))),
+      'Mermaid diagrams');
   });
-  // Things waiting for the page to be ready, such as the PDF export, wait for its diagrams to be drawn.
-  pageReady.delayPageReady(new Promise(resolve =&gt; $(() =&gt; resolve(drawDiagrams(document.body)))),
-    'Mermaid diagrams');
-});</code>
+}</code>
     </property>
     <property>
       <name>Mermaid diagrams</name>
