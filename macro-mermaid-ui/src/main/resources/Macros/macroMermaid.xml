@@ -263,7 +263,7 @@ flowchart TD
       <code>{{velocity}}
 #set ($discard = $xwiki.jsx.use($services.model.serialize($wikimacro.doc.documentReference, 'default')))
 {{html clean="false"}}
-&lt;pre class="xwiki-mermaid-diagram"&gt;$wikimacro.content&lt;/pre&gt;
+&lt;pre class="xwiki-mermaid-diagram"&gt;$escapetool.xml($wikimacro.content)&lt;/pre&gt;
 {{/html}}
 {{/velocity}}</code>
     </property>
