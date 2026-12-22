@@ -88,6 +88,24 @@ public class MermaidDiagram extends BaseElement
     }
 
     /**
+     * @return {@code true} if the diagram can get the keyboard focus
+     */
+    public boolean isFocusable()
+    {
+        return Integer.parseInt(this.container.getDomProperty("tabIndex")) >= 0;
+    }
+
+    /**
+     * @return {@code true} if the diagram is wider than the space it is displayed in, and can get the focus so that it
+     *     can be scrolled with the keyboard
+     */
+    public boolean isKeyboardScrollable()
+    {
+        return Integer.parseInt(this.container.getDomProperty("scrollWidth"))
+            > Integer.parseInt(this.container.getDomProperty("clientWidth")) && isFocusable();
+    }
+
+    /**
      * @return the width of the drawn diagram, in pixels
      */
     public int getWidth()

@@ -474,6 +474,24 @@ require(['jquery', 'xwiki-page-ready', 'xwiki-events-bridge'], function($, pageR
     pageReady.delayPageReady(drawAll(displayed), 'Mermaid diagrams');
   });
 
+  // A diagram wider than its container scrolls: it can then get the focus, so that it can be scrolled with the
+  // keyboard.
+  const updateFocusable = function(diagram) {
+    if (diagram.scrollWidth &gt; diagram.clientWidth || diagram.scrollHeight &gt; diagram.clientHeight) {
+      diagram.tabIndex = 0;
+    } else {
+      diagram.removeAttribute('tabindex');
+    }
+  };
+  const scrollableDiagrams = new ResizeObserver(entries =&gt; entries.forEach(entry =&gt; {
+    // The diagrams of content replaced without reloading the page (by the in-place editor, etc.) are let go.
+    if (entry.target.isConnected) {
+      updateFocusable(entry.target);
+    } else {
+      scrollableDiagrams.unobserve(entry.target);
+    }
+  }));
+
   let diagramCount = 0;
 
   const drawDiagram = async function(mermaid, diagram) {
@@ -497,6 +515,8 @@ require(['jquery', 'xwiki-page-ready', 'xwiki-events-bridge'], function($, pageR
       const {svg, bindFunctions} = await mermaid.render(id, text, diagram);
       diagram.innerHTML = svg;
       bindFunctions?.(diagram);
+      updateFocusable(diagram);
+      scrollableDiagrams.observe(diagram);
     } catch (error) {
       $(diagram).empty();
       showError(diagram, errorMessage.replace('__MESSAGE__', () =&gt; error?.message || error));

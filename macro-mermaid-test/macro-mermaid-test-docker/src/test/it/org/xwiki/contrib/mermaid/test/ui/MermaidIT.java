@@ -20,6 +20,8 @@
 package org.xwiki.contrib.mermaid.test.ui;
 
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Order;
@@ -43,6 +45,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @UITest
 class MermaidIT
 {
+    // A flowchart drawn at its natural size, wider than the page.
+    private static final String WIDE_DIAGRAM = "{{mermaid}}\n%%{init: {\"flowchart\": {\"useMaxWidth\": false}}}%%\n"
+        + "flowchart LR\n    " + IntStream.rangeClosed(1, 20).mapToObj(i -> "S" + i + "[Step " + i + "]")
+            .collect(Collectors.joining(" --> ")) + "\n{{/mermaid}}";
+
     private static final String DIAGRAMS = String.join("\n",
         "{{mermaid}}",
         "graph LR",
@@ -65,7 +72,9 @@ class MermaidIT
         "  eventmodeling",
         "  tf 01 evt Start",
         "  not valid",
-        "{{/mermaid}}");
+        "{{/mermaid}}",
+        "",
+        WIDE_DIAGRAM);
 
     // What Mermaid draws for a flowchart while it isn't displayed.
     private static final int EMPTY_DRAWING_WIDTH = 16;
@@ -93,12 +102,14 @@ class MermaidIT
      * Draws the diagrams of a page, an invalid one not preventing the others from being drawn, and draws them again
      * when the page content is updated without reloading the page.
      * <ol>
-     * <li>Create a page with four {@code mermaid} macros: a flowchart, an invalid diagram, a sequence diagram and
-     * an event modeling diagram (indented, with a title and a syntax error), a type the macro doesn't support.</li>
+     * <li>Create a page with five {@code mermaid} macros: a flowchart, an invalid diagram, a sequence diagram, an
+     * event modeling diagram (indented, with a title and a syntax error), a type the macro doesn't support, and a
+     * flowchart drawn at its natural size, wider than the page.</li>
      * <li>View the page: the flowchart and the sequence diagram are drawn, with their labels (not in bold, which is how
      * the skin styles the elements having the "label" class that Mermaid uses); the invalid diagram is
      * replaced by a message saying it can't be drawn, and the event modeling diagram by a message saying its type
-     * isn't supported.</li>
+     * isn't supported. The wide flowchart can be scrolled with the keyboard, while the first one, which fits in the
+     * page, can't get the focus.</li>
      * <li>Edit the page in place: the diagrams of the edited content are drawn as when viewing the page.</li>
      * <li>Save the page: its content is rendered again, without reloading the page.</li>
      * <li>The diagrams of the new content are drawn as before.</li>
@@ -142,7 +153,7 @@ class MermaidIT
 
     private void assertDiagrams(List<MermaidDiagram> diagrams)
     {
-        assertEquals(4, diagrams.size());
+        assertEquals(5, diagrams.size());
 
         MermaidDiagram flowchart = diagrams.get(0);
         assertFalse(flowchart.isInvalid());
@@ -151,6 +162,8 @@ class MermaidIT
             flowchartText.contains("Start") && flowchartText.contains("Decision") && flowchartText.contains("End"),
             flowchartText);
         assertFalse(flowchart.isLabelBold("Start"));
+        // A diagram that fits in the page isn't one more stop when moving through the page with the keyboard.
+        assertFalse(flowchart.isFocusable());
 
         MermaidDiagram invalid = diagrams.get(1);
         assertTrue(invalid.isInvalid());
@@ -163,5 +176,10 @@ class MermaidIT
         MermaidDiagram unsupported = diagrams.get(3);
         assertTrue(unsupported.isInvalid());
         assertEquals("The eventmodeling diagram type isn't supported.", unsupported.getText());
+
+        MermaidDiagram wideDiagram = diagrams.get(4);
+        assertFalse(wideDiagram.isInvalid());
+        assertTrue(wideDiagram.getText().contains("Step 20"), wideDiagram.getText());
+        assertTrue(wideDiagram.isKeyboardScrollable());
     }
 }
