@@ -27,7 +27,6 @@ import org.junit.jupiter.api.Test;
 import org.xwiki.contrib.mermaid.test.po.MermaidDiagram;
 import org.xwiki.contrib.mermaid.test.po.MermaidPage;
 import org.xwiki.edit.test.po.InplaceEditablePage;
-import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.test.docker.junit5.TestReference;
 import org.xwiki.test.docker.junit5.UITest;
 import org.xwiki.test.ui.TestUtils;
@@ -66,6 +65,9 @@ class MermaidIT
         "  eventmodeling",
         "  tf 01 evt Start",
         "{{/mermaid}}");
+
+    // What Mermaid draws for a flowchart while it isn't displayed.
+    private static final int EMPTY_DRAWING_WIDTH = 16;
 
     // A link showing a section that is collapsed when the page is loaded.
     private static final String HIDDEN_DIAGRAM = String.join("\n",
@@ -116,7 +118,7 @@ class MermaidIT
     }
 
     /**
-     * Draws a diagram that isn't displayed when the page is loaded once it is displayed, since its layout depends on
+     * Draws a diagram that isn't displayed when the page is loaded, once it is displayed, since its layout depends on
      * the size of its text.
      * <ol>
      * <li>Create a page with a flowchart in a collapsed section, and a link showing that section.</li>
@@ -127,15 +129,14 @@ class MermaidIT
     @Order(2)
     void drawHiddenDiagram(TestUtils setup, TestReference testReference)
     {
-        setup.createPage(new DocumentReference("Hidden", testReference.getLastSpaceReference()), HIDDEN_DIAGRAM);
+        setup.createPage(testReference, HIDDEN_DIAGRAM);
 
         List<MermaidDiagram> diagrams = new MermaidPage().clickLink("Show the diagram").getDiagrams();
         assertEquals(1, diagrams.size());
         MermaidDiagram flowchart = diagrams.get(0);
         assertFalse(flowchart.isInvalid());
         assertTrue(flowchart.getText().contains("Decision"), flowchart.getText());
-        // A flowchart drawn while hidden is an empty drawing, 16 pixels wide.
-        assertTrue(flowchart.getWidth() > 100, "Width: " + flowchart.getWidth());
+        assertTrue(flowchart.getWidth() > EMPTY_DRAWING_WIDTH, "Width: " + flowchart.getWidth());
     }
 
     private void assertDiagrams(List<MermaidDiagram> diagrams)

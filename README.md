@@ -20,5 +20,6 @@ This extension is the continuation of the Mermaid Macro first published by Micha
 * Diagrams are drawn with mermaid.js's `strict` security level, and can't add their own CSS rules (`themeCSS`): use the theme variables (`themeVariables`) to change their colors and fonts.
 * Diagram labels can't contain form fields.
 * The `eventmodeling` diagram type isn't supported.
-* The WYSIWYG editor displays the source of the diagrams, not the diagrams.
+* The standalone WYSIWYG editor displays the source of the diagrams, not the diagrams (editing in place displays them).
+* Links that should open in a new tab (`click ... _blank`) open in the same tab: mermaid.js's `strict` security level removes their target.
 * The macro is available in all the wikis of the farm, which needs programming right when installing it (as in 1.1). Users of a wiki where it isn't installed need view right on the `Macros.macroMermaid` page of the wiki where it is.

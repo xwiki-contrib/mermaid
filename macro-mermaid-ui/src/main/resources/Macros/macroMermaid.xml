@@ -455,9 +455,24 @@ require(['jquery', 'xwiki-page-ready', 'xwiki-events-bridge'], function($, pageR
     return lines.map(line =&gt; line.substring(Math.min(indentation, line.length))).join('\n');
   };
 
+  // Mermaid measures the text of a diagram to lay it out, which it can't do while the diagram isn't displayed (in a
+  // collapsed section, in content not yet shown, etc.): such a diagram is drawn once it is displayed.
+  const isDisplayed = diagram =&gt; diagram.getClientRects().length &gt; 0;
+  const hiddenDiagrams = new ResizeObserver(entries =&gt; {
+    const displayed = entries.map(entry =&gt; entry.target).filter(isDisplayed);
+    displayed.forEach(diagram =&gt; hiddenDiagrams.unobserve(diagram));
+    // A diagram displayed before the page is ready (by a script opening a section, etc.) delays it too.
+    pageReady.delayPageReady(drawAll(displayed), 'Mermaid diagrams');
+  });
+
   let diagramCount = 0;
 
   const drawDiagram = async function(mermaid, diagram) {
+    // The diagram can be hidden while mermaid.js is loading, or while the diagrams before it are drawn.
+    if (!isDisplayed(diagram)) {
+      hiddenDiagrams.observe(diagram);
+      return;
+    }
     // The diagram type is checked on the very text that is drawn.
     const text = dedent(diagram.textContent).trim();
     $(diagram).empty();
@@ -482,6 +497,9 @@ require(['jquery', 'xwiki-page-ready', 'xwiki-events-bridge'], function($, pageR
     if (!diagrams.length) {
       return Promise.resolve();
     }
+    // Diagrams being drawn or already drawn, whatever the outcome, are marked with the data-processed attribute (as
+    // mermaid.run does), so that they aren't drawn again.
+    $(diagrams).attr('data-processed', 'true');
     // One diagram after the other, so that an invalid one doesn't prevent the others from being drawn.
     return getMermaid().then(mermaid =&gt; diagrams.reduce(
       (previous, diagram) =&gt; previous.then(() =&gt; drawDiagram(mermaid, diagram)), Promise.resolve()
@@ -490,22 +508,14 @@ require(['jquery', 'xwiki-page-ready', 'xwiki-events-bridge'], function($, pageR
     });
   };
 
-  // Mermaid measures the text of a diagram to lay it out, which it can't do while the diagram isn't displayed (in a
-  // collapsed section, in content not yet shown, etc.): such a diagram is drawn once it is displayed.
-  const isDisplayed = diagram =&gt; diagram.getClientRects().length &gt; 0;
-  const hiddenDiagrams = new ResizeObserver(entries =&gt; {
-    const displayed = entries.map(entry =&gt; entry.target).filter(isDisplayed);
-    displayed.forEach(diagram =&gt; hiddenDiagrams.unobserve(diagram));
-    drawAll(displayed);
-  });
-
   const drawDiagrams = function(containers) {
-    // Diagrams being drawn or already drawn, whatever the outcome, are marked with the data-processed attribute (as
-    // mermaid.run does), so that they aren't drawn again.
     const diagrams = $(containers).find('.xwiki-mermaid-diagram').addBack('.xwiki-mermaid-diagram')
-      .not('[data-processed]').attr('data-processed', 'true').get();
+      .not('[data-processed]').get();
+    // A diagram is observed while it is hidden, and drawn only once: by the observer or from here.
+    const displayed = diagrams.filter(isDisplayed);
+    displayed.forEach(diagram =&gt; hiddenDiagrams.unobserve(diagram));
     diagrams.filter(diagram =&gt; !isDisplayed(diagram)).forEach(diagram =&gt; hiddenDiagrams.observe(diagram));
-    return drawAll(diagrams.filter(isDisplayed));
+    return drawAll(displayed);
   };
 
   $(document).on('xwiki:dom:updated', (event, data) =&gt; {
@@ -631,9 +641,11 @@ require(['jquery', 'xwiki-page-ready', 'xwiki-events-bridge'], function($, pageR
       <cache>default</cache>
     </property>
     <property>
-      <code>/* The skin breaks the words of preformatted text anywhere, which the diagram labels would inherit. */
+      <code>/* The skin lets preformatted text wrap and hyphenate inside words, which the diagram labels would inherit. */
 .xwiki-mermaid-diagram {
   word-break: normal;
+  overflow-wrap: normal;
+  hyphens: manual;
 }
 
 /* The diagrams use the "label" class for their labels, which the skin styles as a badge. */
