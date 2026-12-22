@@ -448,6 +448,15 @@ require(['jquery', 'xwiki-page-ready', 'xwiki-events-bridge'], function($, pageR
     $('&lt;div class="box errormessage"&gt;&lt;/div&gt;').css('white-space', 'pre-wrap').text(message).appendTo(diagram);
   };
 
+  const detectType = function(mermaid, text) {
+    try {
+      return mermaid.detectType(text);
+    } catch (error) {
+      // Not a known diagram type: drawing the diagram reports it.
+      return null;
+    }
+  };
+
   // Removes the indentation common to all the lines, as mermaid.run does.
   const dedent = function(text) {
     const lines = text.split('\n');
@@ -477,13 +486,14 @@ require(['jquery', 'xwiki-page-ready', 'xwiki-events-bridge'], function($, pageR
     const text = dedent(diagram.textContent).trim();
     $(diagram).empty();
     try {
-      // Throws an error describing why the diagram is invalid.
-      const result = await mermaid.parse(text);
-      if (unsupportedTypes.includes(result.diagramType)) {
-        showError(diagram, unsupportedTypeMessage.replace('__TYPE__', () =&gt; result.diagramType));
+      // The type is known from the first line of the diagram, even when the rest is invalid.
+      const type = detectType(mermaid, text);
+      if (unsupportedTypes.includes(type)) {
+        showError(diagram, unsupportedTypeMessage.replace('__TYPE__', () =&gt; type));
         return;
       }
       const id = 'xwiki-mermaid-diagram-' + diagramCount++;
+      // Throws an error describing why the diagram is invalid.
       const {svg, bindFunctions} = await mermaid.render(id, text, diagram);
       diagram.innerHTML = svg;
       bindFunctions?.(diagram);
