@@ -86,4 +86,12 @@ public class MermaidDiagram extends BaseElement
             By.xpath(".//*[contains(@class, 'nodeLabel') and normalize-space(.) = '" + label + "']"));
         return Integer.parseInt(element.getCssValue("font-weight")) >= BOLD;
     }
+
+    /**
+     * @return the width of the drawn diagram, in pixels
+     */
+    public int getWidth()
+    {
+        return getDriver().findElementWithoutWaiting(this.container, DRAWING).getSize().getWidth();
+    }
 }

@@ -478,11 +478,7 @@ require(['jquery', 'xwiki-page-ready', 'xwiki-events-bridge'], function($, pageR
     }
   };
 
-  const drawDiagrams = function(containers) {
-    // Diagrams being drawn or already drawn, whatever the outcome, are marked with the data-processed attribute (as
-    // mermaid.run does), so that they aren't drawn again.
-    const diagrams = $(containers).find('.xwiki-mermaid-diagram').addBack('.xwiki-mermaid-diagram')
-      .not('[data-processed]').attr('data-processed', 'true').get();
+  const drawAll = function(diagrams) {
     if (!diagrams.length) {
       return Promise.resolve();
     }
@@ -492,6 +488,24 @@ require(['jquery', 'xwiki-page-ready', 'xwiki-events-bridge'], function($, pageR
     )).catch(error =&gt; {
       console.error('Failed to draw the Mermaid diagrams.', error);
     });
+  };
+
+  // Mermaid measures the text of a diagram to lay it out, which it can't do while the diagram isn't displayed (in a
+  // collapsed section, in content not yet shown, etc.): such a diagram is drawn once it is displayed.
+  const isDisplayed = diagram =&gt; diagram.getClientRects().length &gt; 0;
+  const hiddenDiagrams = new ResizeObserver(entries =&gt; {
+    const displayed = entries.map(entry =&gt; entry.target).filter(isDisplayed);
+    displayed.forEach(diagram =&gt; hiddenDiagrams.unobserve(diagram));
+    drawAll(displayed);
+  });
+
+  const drawDiagrams = function(containers) {
+    // Diagrams being drawn or already drawn, whatever the outcome, are marked with the data-processed attribute (as
+    // mermaid.run does), so that they aren't drawn again.
+    const diagrams = $(containers).find('.xwiki-mermaid-diagram').addBack('.xwiki-mermaid-diagram')
+      .not('[data-processed]').attr('data-processed', 'true').get();
+    diagrams.filter(diagram =&gt; !isDisplayed(diagram)).forEach(diagram =&gt; hiddenDiagrams.observe(diagram));
+    return drawAll(diagrams.filter(isDisplayed));
   };
 
   $(document).on('xwiki:dom:updated', (event, data) =&gt; {

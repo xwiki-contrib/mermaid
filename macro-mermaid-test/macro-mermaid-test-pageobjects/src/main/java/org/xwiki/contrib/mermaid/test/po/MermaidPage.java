@@ -41,4 +41,16 @@ public class MermaidPage extends ViewPage
         return getDriver().findElementsWithoutWaiting(By.className("xwiki-mermaid-diagram")).stream()
             .map(MermaidDiagram::new).map(MermaidDiagram::waitUntilDrawn).collect(Collectors.toList());
     }
+
+    /**
+     * Clicks a link of the page content, such as one showing a collapsed section.
+     *
+     * @param label the label of the link
+     * @return this page
+     */
+    public MermaidPage clickLink(String label)
+    {
+        getDriver().findElement(By.id("xwikicontent")).findElement(By.linkText(label)).click();
+        return this;
+    }
 }

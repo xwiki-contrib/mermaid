@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.xwiki.contrib.mermaid.test.po.MermaidDiagram;
 import org.xwiki.contrib.mermaid.test.po.MermaidPage;
 import org.xwiki.edit.test.po.InplaceEditablePage;
+import org.xwiki.model.reference.DocumentReference;
 import org.xwiki.test.docker.junit5.TestReference;
 import org.xwiki.test.docker.junit5.UITest;
 import org.xwiki.test.ui.TestUtils;
@@ -66,6 +67,17 @@ class MermaidIT
         "  tf 01 evt Start",
         "{{/mermaid}}");
 
+    // A link showing a section that is collapsed when the page is loaded.
+    private static final String HIDDEN_DIAGRAM = String.join("\n",
+        "[[Show the diagram>>||anchor=\"hiddenDiagram\" data-toggle=\"collapse\"]]",
+        "",
+        "(% id=\"hiddenDiagram\" class=\"collapse\" %)(((",
+        "{{mermaid}}",
+        "graph LR",
+        "    A[Start] --> B{Decision} --> C[End]",
+        "{{/mermaid}}",
+        ")))");
+
     @BeforeAll
     static void beforeAll(TestUtils setup)
     {
@@ -84,7 +96,8 @@ class MermaidIT
      * the skin styles the elements having the "label" class that Mermaid uses); the invalid diagram is
      * replaced by a message saying it can't be drawn, and the event modeling diagram by a message saying its type
      * isn't supported.</li>
-     * <li>Edit the page in place, and save it: its content is rendered again, without reloading the page.</li>
+     * <li>Edit the page in place: the diagrams of the edited content are drawn as when viewing the page.</li>
+     * <li>Save the page: its content is rendered again, without reloading the page.</li>
      * <li>The diagrams of the new content are drawn as before.</li>
      * </ol>
      */
@@ -95,8 +108,34 @@ class MermaidIT
         setup.createPage(testReference, DIAGRAMS);
         assertDiagrams(new MermaidPage().getDiagrams());
 
-        new InplaceEditablePage().editInplace().saveAndView();
+        InplaceEditablePage editedPage = new InplaceEditablePage().editInplace();
         assertDiagrams(new MermaidPage().getDiagrams());
+
+        editedPage.saveAndView();
+        assertDiagrams(new MermaidPage().getDiagrams());
+    }
+
+    /**
+     * Draws a diagram that isn't displayed when the page is loaded once it is displayed, since its layout depends on
+     * the size of its text.
+     * <ol>
+     * <li>Create a page with a flowchart in a collapsed section, and a link showing that section.</li>
+     * <li>View the page, and click the link: the flowchart is drawn at its full size, with its labels.</li>
+     * </ol>
+     */
+    @Test
+    @Order(2)
+    void drawHiddenDiagram(TestUtils setup, TestReference testReference)
+    {
+        setup.createPage(new DocumentReference("Hidden", testReference.getLastSpaceReference()), HIDDEN_DIAGRAM);
+
+        List<MermaidDiagram> diagrams = new MermaidPage().clickLink("Show the diagram").getDiagrams();
+        assertEquals(1, diagrams.size());
+        MermaidDiagram flowchart = diagrams.get(0);
+        assertFalse(flowchart.isInvalid());
+        assertTrue(flowchart.getText().contains("Decision"), flowchart.getText());
+        // A flowchart drawn while hidden is an empty drawing, 16 pixels wide.
+        assertTrue(flowchart.getWidth() > 100, "Width: " + flowchart.getWidth());
     }
 
     private void assertDiagrams(List<MermaidDiagram> diagrams)
