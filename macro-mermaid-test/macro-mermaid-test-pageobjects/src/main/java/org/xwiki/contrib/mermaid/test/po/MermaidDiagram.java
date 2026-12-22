@@ -36,6 +36,8 @@ public class MermaidDiagram extends BaseElement
 
     private static final By ERROR = By.xpath("./div[contains(@class, 'errormessage')]");
 
+    private static final int BOLD = 600;
+
     private final WebElement container;
 
     /**
@@ -72,5 +74,16 @@ public class MermaidDiagram extends BaseElement
     public String getText()
     {
         return getDriver().findElementWithoutWaiting(this.container, isInvalid() ? ERROR : DRAWING).getText();
+    }
+
+    /**
+     * @param label the text of a node label of the drawn diagram
+     * @return {@code true} if the label is displayed in bold
+     */
+    public boolean isLabelBold(String label)
+    {
+        WebElement element = getDriver().findElementWithoutWaiting(this.container,
+            By.xpath(".//*[contains(@class, 'nodeLabel') and normalize-space(.) = '" + label + "']"));
+        return Integer.parseInt(element.getCssValue("font-weight")) >= BOLD;
     }
 }

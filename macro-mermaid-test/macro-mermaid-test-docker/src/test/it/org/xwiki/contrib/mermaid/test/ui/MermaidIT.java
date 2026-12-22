@@ -80,7 +80,8 @@ class MermaidIT
      * <ol>
      * <li>Create a page with four {@code mermaid} macros: a flowchart, an invalid diagram, a sequence diagram and
      * an event modeling diagram (indented, with a title), a type the macro doesn't support.</li>
-     * <li>View the page: the flowchart and the sequence diagram are drawn, with their labels; the invalid diagram is
+     * <li>View the page: the flowchart and the sequence diagram are drawn, with their labels (not in bold, which is how
+     * the skin styles the elements having the "label" class that Mermaid uses); the invalid diagram is
      * replaced by a message saying it can't be drawn, and the event modeling diagram by a message saying its type
      * isn't supported.</li>
      * <li>Edit the page in place, and save it: its content is rendered again, without reloading the page.</li>
@@ -108,6 +109,7 @@ class MermaidIT
         assertTrue(
             flowchartText.contains("Start") && flowchartText.contains("Decision") && flowchartText.contains("End"),
             flowchartText);
+        assertFalse(flowchart.isLabelBold("Start"));
 
         MermaidDiagram invalid = diagrams.get(1);
         assertTrue(invalid.isInvalid());
